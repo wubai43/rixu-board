@@ -1,0 +1,27 @@
+# Keep local board data and exports out of Git.
+日序数据/
+*.json
+!package.json
+!package-lock.json
+*.json.new
+*.bak
+*.db
+*.sqlite*
+*.log
+*.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.exe
+*.dll
+*.zip
+*.nupkg
+/build/
+/dist/
+/test-results/
+node_modules/
+.vs/
+.vscode/
+.DS_Store
+Thumbs.db
