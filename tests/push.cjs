@@ -59,6 +59,30 @@ const {resolve}=require('node:path');
   await page.keyboard.press('Control+z');assert.deepEqual(await state(),before);
   await page.keyboard.press('Control+y');assert.deepEqual(await layout(),['ab','ed','cf']);
   console.log('Preview, Escape, cascade into vacated slot, neighbours, persistence and undo/redo OK');
+  // The grabbed column lands on a free day. Only the rest of the bar collides.
+  const span=[card('k','保留','1',0),card('m','中间日期','1',2),
+   card('n','最后一天','1',6),card('x','长任务','2',1,6,'#d15f8c')];
+  await setup(span);
+  const original=await state();
+  const lift=async offset=>{
+   const from=await bar('x').boundingBox(),to=await bar('k').boundingBox();
+   const x=from.x+offset;
+   await mouse.move(x,from.y+17);await mouse.down();
+   await mouse.move(x,to.y+to.height/2,{steps:10});await wait(160);
+  };
+  await lift(54);await count(2);
+  assert.deepEqual(await state(),original);
+  await drop();assert.deepEqual(await layout(),['kx','mn']);
+  for(const t of (await state()).tasks){
+   const saved=original.tasks.find(u=>u.id===t.id);
+   assert.equal(t.start,saved.start);assert.deepEqual(t.days,saved.days);
+  }
+  await page.keyboard.press('Control+z');assert.deepEqual(await state(),original);
+  const colWidth=(await page.locator('.date.today').boundingBox()).width;
+  await lift(2*colWidth+54);await count(2);await drop();
+  await page.reload();await wait(90);
+  assert.deepEqual(await layout(),['kx','mn']);
+  console.log('Cross-row push from a free leading or middle day, offscreen end, undo and reload OK');
   const wide=[...base.slice(0,4),card('x','跨天任务','3',2,2,'#8061d5')];
   await setup(wide);await hover('x','a');await count(3);await drop();
   assert.deepEqual(await layout(),['x','abd','c']);

@@ -709,7 +709,7 @@ $('guide').onclick=()=>panel('操作指南','<p>日期不重叠的任务可以�
  ['记录进度','单击标题改名，按回车保存。直接在日期格里输入，回车换行。'],
  ['标记完成','每天有文字才显示圆圈、计入进度。勾完所有有内容的日期，任务自动完成。标题旁的方框可勾选整项。'],
  ['更改日期','拖动任务左右边缘调整时长，拖动标题栏平移。'],
- ['移动任务','拖标题栏到空档可并排放置。拖到其他任务中间，出现「向下挤」时松手，会把日期冲突的任务逐行下移。按 Esc 取消。'],
+ ['移动任务','拖动标题栏换行时，按整条任务的日期范围判断。看到「向下挤」后松手，日期冲突的任务会逐行下移，无冲突的任务留在原处。按 Esc 取消。'],
  ['调整排序','拖到行间或表头下沿，出现「另起一行」时松手即可插入。拖左侧序号移动整行。设置里的「紧凑排列」可合并空档。'],
  ['浏览日期','按住 Shift 滚动鼠标滚轮，或使用顶部箭头翻周。拖动表头边界调整列宽，双击边界还原。'],
  ['更多操作','右键任务或点击 ··· 改色、复制、删除。按 Ctrl+Z 撤销，Ctrl+Y 重做。']
@@ -888,13 +888,15 @@ function preview(){
   if(g.mode==='right')b=Math.max(dest,a);
  }
  const collision=conflict(g.lane,a,b,t);
- // Require the pointer itself to be over another card. A trailing edge
- // touching its neighbour during a horizontal move should not displace it.
- const directHit=collision&&g.mode==='move'&&view[g.index]?.some(u=>u!==t&&overlaps(u,dest,dest));
- const plan=directHit?(g.push&&g.push.lane===g.lane&&g.a===a?g.push:planPush(t,g.lane,a,b)):null;
+ // Changing rows reserves the entire date span. Within a row keep the
+ // direct-hit guard so a small horizontal adjustment cannot push a neighbour.
+ const canPush=!!collision&&g.mode==='move'&&(
+  g.lane!==t.lane||view[g.index]?.some(u=>u!==t&&overlaps(u,dest,dest))
+ );
+ const plan=canPush?(g.push&&g.push.lane===g.lane&&g.a===a?g.push:planPush(t,g.lane,a,b)):null;
  if(plan)plan.lane=g.lane;
  showPush(g,plan);
- g.hiddenConflict=directHit&&!plan;
+ g.hiddenConflict=canPush&&!plan;
  g.blocked=!!collision&&!plan;g.a=a;g.b=b;
  const px=d=>x(between(d,first,last+1))-sc.scrollLeft+sr.left;
  const l=Math.max(sr.left+rail+3,px(a)+8),right=Math.min(sr.right-3,px(b+1)-8);
