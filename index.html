@@ -134,6 +134,12 @@ dialog .flex{justify-content:flex-end;gap:10px;margin-top:20px}
 #ghost.moving:not(.blocked){background:var(--drag-fill);box-shadow:0 6px 18px #13131e20,0 0 0 1.5px var(--drag-color)}
 #ghost.inserting:not(.blocked){background:var(--ink);color:white;font-size:13px;border-radius:18px;padding:0 10px;box-shadow:0 2px 7px #0003,0 0 0 2px #fff}
 .dragging .bar.in-flight{opacity:.3;transition:opacity .1s}
+#ghost.pushing{gap:5px;padding:5px}
+#ghost.pushing small{font-weight:550;opacity:1;color:white;background:var(--ink);border-radius:14px;padding:4px 10px}
+.dragging .bar.push-target{box-shadow:inset 0 0 0 1.5px var(--accent),0 3px 6px #1616151a}
+@media(prefers-reduced-motion:no-preference){
+ .dragging .bar.push-target{transform:translateY(6px);transition:transform .14s ease-out}
+}
 @media(prefers-reduced-motion:no-preference){
  #ghost{transition:transform .115s cubic-bezier(.2,.8,.3,1),width .115s ease-out,height .115s ease-out,border-radius .12s}
  #line{transition:transform .095s ease-out;animation:reveal-slot .12s ease-out}
@@ -703,7 +709,8 @@ $('guide').onclick=()=>panel('操作指南','<p>日期不重叠的任务可以�
  ['记录进度','单击标题改名，按回车保存。直接在日期格里输入，回车换行。'],
  ['标记完成','每天有文字才显示圆圈、计入进度。勾完所有有内容的日期，任务自动完成。标题旁的方框可勾选整项。'],
  ['更改日期','拖动任务左右边缘调整时长，拖动标题栏平移。'],
- ['调整排序','拖标题栏到行中间的空档可并排放置。拖到行间或表头下沿，出现「另起一行」时松手即可插入。拖左侧序号移动整行。设置里的「紧凑排列」可合并空档。'],
+ ['移动任务','拖标题栏到空档可并排放置。拖到其他任务中间，出现「向下挤」时松手，会把日期冲突的任务逐行下移。按 Esc 取消。'],
+ ['调整排序','拖到行间或表头下沿，出现「另起一行」时松手即可插入。拖左侧序号移动整行。设置里的「紧凑排列」可合并空档。'],
  ['浏览日期','按住 Shift 滚动鼠标滚轮，或使用顶部箭头翻周。拖动表头边界调整列宽，双击边界还原。'],
  ['更多操作','右键任务或点击 ··· 改色、复制、删除。按 Ctrl+Z 撤销，Ctrl+Y 重做。']
  ].map(([a,b])=>'<div class="key"><b>'+a+'</b><span>'+b+'</span></div>').join('')+'<p style="font-size:12px">'+(nativeMode?'数据自动保存在程序旁的「日序数据」文件夹。':'数据自动保存在此浏览器中。')+'点击页头保存状态可管理备份和历史版本。</p>','知道了');
@@ -782,6 +789,40 @@ function place(t,index,insert=false){
  else list.splice(target?list.indexOf(target):list.length,0,[t]);
  commitRows(list.filter(r=>r.length));
 }
+// Plan on copies of the rows. Only the drop commits dates and row order.
+function planPush(t,lane,a,b){
+ const list=groups(tasks()),affected=new Set();
+ const start=list.findIndex(group=>group[0].lane===lane);
+ if(start<0)return null;
+ const shown=new Set(view.map(group=>group[0].lane));
+ let incoming=[t];
+ for(let i=0;i<list.length;i++){
+  const group=list[i],rowLane=group[0].lane;
+  const staying=group.filter(u=>u!==t);
+  list[i]=staying;
+  if(i<start||!incoming.length||!shown.has(rowLane))continue;
+  const next=[];
+  list[i]=staying.filter(u=>{
+   const hit=incoming.some(item=>item===t?overlaps(u,a,b):overlaps(u,item.start,end(item)));
+   if(hit)next.push(u);
+   return !hit;
+  }).concat(incoming);
+  // Never move a hidden completed task without a visible preview.
+  if(!state.show&&next.some(complete))return null;
+  for(const item of next)affected.add(item.id);
+  incoming=next;
+ }
+ if(incoming.length)list.push(incoming);
+ return {list:list.filter(group=>group.length),affected};
+}
+function showPush(g,plan){
+ if(g.push===plan)return;
+ g.push=plan;
+ for(const el of rows.querySelectorAll('.bar.push-target'))el.classList.remove('push-target');
+ if(plan)for(const el of rows.querySelectorAll('.bar')){
+  if(plan.affected.has(el.dataset.task))el.classList.add('push-target');
+ }
+}
 function reorder(t,index){
  const list=groups(tasks()),source=list.find(r=>r[0].lane===t.lane),target=view[index]?.[0].lane;
  list.splice(list.indexOf(source),1);
@@ -826,6 +867,7 @@ function preview(){
  }
  if(g.mode==='sort'){g.index=slot(cy);lineAt(g.index);return}
  if(!g.inside&&canInsert){
+  showPush(g,null);
   g.insert=false;$('line').hidden=true;
   ghost.className='';ghost.textContent=t?t.title:'＋ 新任务';
   positionGhost(cx+9,cy+9,138,42);return;
@@ -845,21 +887,30 @@ function preview(){
   if(g.mode==='left')a=Math.min(dest,b);
   if(g.mode==='right')b=Math.max(dest,a);
  }
- g.blocked=!!conflict(g.lane,a,b,t);g.a=a;g.b=b;
+ const collision=conflict(g.lane,a,b,t);
+ // Require the pointer itself to be over another card. A trailing edge
+ // touching its neighbour during a horizontal move should not displace it.
+ const directHit=collision&&g.mode==='move'&&view[g.index]?.some(u=>u!==t&&overlaps(u,dest,dest));
+ const plan=directHit?(g.push&&g.push.lane===g.lane&&g.a===a?g.push:planPush(t,g.lane,a,b)):null;
+ if(plan)plan.lane=g.lane;
+ showPush(g,plan);
+ g.hiddenConflict=directHit&&!plan;
+ g.blocked=!!collision&&!plan;g.a=a;g.b=b;
  const px=d=>x(between(d,first,last+1))-sc.scrollLeft+sr.left;
  const l=Math.max(sr.left+rail+3,px(a)+8),right=Math.min(sr.right-3,px(b+1)-8);
  const period=short(a)+(a===b?'':' – '+short(b));
- ghost.className=g.blocked?'blocked':g.insert?'inserting':t?'moving':'';
+ ghost.className=g.blocked?'blocked':g.insert?'inserting':g.push?'moving pushing':t?'moving':'';
  if(g.insert){
   const w=Math.min(sc.clientWidth-14,b===a?178:244);
   ghost.textContent='＋ 另起一行 · '+period;
   positionGhost(between((l+right-w)/2,sr.left+7,sr.right-w-7),yy-16,w,32);
  }else{
-  if(g.blocked)ghost.textContent='日期重叠';
+  if(g.blocked)ghost.textContent=g.hiddenConflict?'有隐藏任务':'日期重叠';
   else if(t){
    ghost.style.setProperty('--drag-color',t.color);
    ghost.style.setProperty('--drag-fill',tint(t.color,.11));
-   ghost.innerHTML='<b>'+esc(t.title||'未命名任务')+'</b><small>'+period+'</small>';
+   const hint=g.push?'↓ 向下挤 '+g.push.affected.size+' 项':period;
+   ghost.innerHTML='<b>'+esc(t.title||'未命名任务')+'</b><small>'+hint+'</small>';
   }else ghost.textContent='新任务 · '+period;
   positionGhost(l,between(yy+9,top+2,Math.max(top+2,sr.bottom-hh+8)),Math.max(35,right-l),Math.min(sr.bottom-top-5,hh-18));
  }
@@ -872,6 +923,7 @@ function cancelDrag(){
  finishDrag();
 }
 function finishDrag(){
+ if(drag?.push)for(const el of rows.querySelectorAll('.bar.push-target'))el.classList.remove('push-target');
  rows.querySelector('.in-flight')?.classList.remove('in-flight');
  clearInterval(drag?.timer);$('ghost').hidden=$('line').hidden=true;document.body.classList.remove('dragging');drag=null;
 }
@@ -932,7 +984,7 @@ document.addEventListener('pointerup',e=>{
  finishDrag();ignoreClick=true;setTimeout(()=>ignoreClick=false,80);
  const {mode,t,index,a,b}=g;
  if(mode==='width'){record(g.before);save();return}
- if(g.blocked){toast('同一行的日期不能重叠，请换个空档或拖到行间新建一行');return}
+ if(g.blocked){toast(g.hiddenConflict?'下移会影响隐藏的任务，请先打开「显示已完成」':'日期重叠，请换个空档或拖到行间新建一行');return}
  if(mode==='add'){if(g.inside)moveWithMotion(()=>addAt(a,index,g.insert),g);return}
  if(mode==='sort'){
   const old=view.findIndex(r=>r.includes(t));
@@ -942,7 +994,11 @@ document.addEventListener('pointerup',e=>{
  if(mode==='move'){
   if(!g.inside||g.cx<sc.getBoundingClientRect().left+rail)return;
   if(a===t.start&&g.lane===t.lane)return;
-  moveWithMotion(()=>change(()=>{t.start=a;delete t.sample;place(t,index,g.insert)}),g);return;
+  moveWithMotion(()=>change(()=>{
+   t.start=a;delete t.sample;
+   if(g.push)commitRows(g.push.list);
+   else place(t,index,g.insert);
+  }),g);return;
  }
  if(a!==t.start||b!==end(t))resizeTask(t,a,b);
 });
