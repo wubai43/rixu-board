@@ -240,7 +240,19 @@ footer .dot{background:#c5c5c0}
 .historyList button{display:flex;width:100%;justify-content:space-between;border-top:1px solid #eee;font-size:13px;min-height:39px}
 .historyList button span{color:#676765}.historyList p,dialog h3{font-size:14px;margin:12px 0}
 #firstImport{min-height:26px;font-size:12px;padding:0 9px}
-@media(max-width:800px){#saved span{display:block}}</style></head>
+@media(max-width:800px){#saved span{display:block}}
+#autoFill{border-radius:10px;min-height:40px;color:var(--ink);padding:0 12px;gap:9px}
+#autoFill:hover{background:#0001}
+#autoFill i{background-color:#96969c}
+#autoFill[aria-checked=true] i{background-color:var(--ink)}
+.actions .sep{background:#16161520}
+@media(max-width:760px){.guide span{display:none}#autoFill{padding:0 8px}}
+@media(max-width:650px){
+ .actions{display:grid;grid-template-columns:auto auto}
+ #autoFill{grid-column:1 / 3;min-height:27px;font-size:12px;gap:6px;padding:0 4px}
+ #autoFill span{display:inline}
+}
+</style></head>
 <body>
 <header>
 <canvas id="alloy" aria-hidden="true"></canvas>
@@ -249,7 +261,10 @@ footer .dot{background:#c5c5c0}
 <h1><span>日序</span><i aria-hidden="true">/</i>任务看板<b aria-hidden="true"></b></h1>
 </div>
 <div class="spacer"></div>
-<div class="actions"><button id="guide" class="guide" title="操作指南" data-icon="help"><span>操作指南</span></button>
+<div class="actions">
+<button id="autoFill" class="switch" role="switch" aria-checked="false" title="沿原日期向上填补空位，遇到其他任务就停下"><span>自动向上补空</span><i></i></button>
+<div class="sep"></div>
+<button id="guide" class="guide" title="操作指南" data-icon="help"><span>操作指南</span></button>
 <button id="add" class="primary" title="点击在今天创建，或拖入指定日期" data-icon="plus">新建任务</button></div>
 </header>
 <div class="tools">
@@ -344,9 +359,9 @@ function parseBoard(str){
  for(const [d,w] of Object.entries(v.widths||{})){
   if(/^-?\d+$/.test(d)&&typeof w==='number'&&w>=116&&w<=510)widths[d]=w;
  }
- return {tasks:list,widths,show:v.show!==false};
+ return {tasks:list,widths,show:v.show!==false,autoFill:v.autoFill===true};
 }
-let state={tasks:[],widths:{},show:true},fresh=false;
+let state={tasks:[],widths:{},show:true,autoFill:false},fresh=false;
 try{
  if(nativeMode)disk=window.chrome.webview.hostObjects.sync.rixu;
  raw=nativeMode?(disk.Read()||null):localStorage.getItem(key);
@@ -381,7 +396,27 @@ function commitRows(list){
   return group.sort((a,b)=>a.start-b.start).map(t=>{t.lane=lane;return t});
  });
 }
+// Preserve the vertical order on each date, including hidden completed tasks.
+// A multi-day bar must clear every column before it can move up one row.
+function fillUp(){
+ if(!state.autoFill)return 0;
+ const nextRow=new Map(),result=[];
+ let moved=0;
+ groups(tasks()).forEach((group,source)=>{
+  for(const task of group){
+   let target=0;
+   const last=end(task);
+   for(let d=task.start;d<=last;d++)target=Math.max(target,nextRow.get(d)??0);
+   if(target<source)moved++;
+   (result[target]??=[]).push(task);
+   for(let d=task.start;d<=last;d++)nextRow.set(d,target+1);
+  }
+ });
+ if(moved)commitRows(result);
+ return moved;
+}
 if(fresh)commitRows(packed());
+fillUp();
 let past=[],future=[],timer;
 function toast(msg){clearTimeout(timer);$('toast').textContent=msg;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,2350)}
 const stamp=()=>new Date().toLocaleTimeString('zh-CN',{hour12:false});
@@ -458,7 +493,7 @@ function replaceBoard(data){
  const before=JSON.stringify(state);
  if(stale){toast('请先刷新本页');return}
  const prevError=loadError;loadError='';protectNext=true;
- state=data;
+ state=data;fillUp();
  if(!save()){state=JSON.parse(before);loadError=prevError;showSave();return}
  if(!prevError)record(before);else{past=[];future=[]}
  const nearest=tasks().reduce((p,t)=>Math.abs(t.start-today)<Math.abs(p-today)?t.start:p,Infinity);
@@ -508,12 +543,23 @@ document.addEventListener('keydown',e=>{
  }
 });
 function controls(){
+ $('autoFill').setAttribute('aria-checked',state.autoFill===true);
  $('undo').disabled=!past.length;$('redo').disabled=!future.length;$('show').setAttribute('aria-checked',state.show);
  $('firstImport').hidden=tasks().length>0;$('firstImport').onclick=chooseFile;const count=tasks().filter(complete).length;
  $('stats').innerHTML='共 <b>'+tasks().length+'</b> 项任务　<span style="color:#4a4a45">'+ico('check')+' 已完成 '+count+' 项</span>';
 }
 function record(snapshot=JSON.stringify(state)){past.push(snapshot);if(past.length>80)past.shift();future=[];controls()}
-function change(fn){record();const count=tasks().length;fn();if(tasks().length<count)protectNext=true;save();draw()}
+function change(fn,motion){
+ record();
+ const count=tasks().length;
+ fn();
+ if(tasks().length<count)protectNext=true;
+ const moved=fillUp();
+ save();
+ if(motion||moved)moveWithMotion(draw,motion||{});
+ else draw();
+ return moved;
+}
 function historyStep(back){
  const src=back?past:future,dst=back?future:past;
  if(!src.length)return;
@@ -608,7 +654,7 @@ function panel(title,html,yes,fn){
  $('accept').onclick=()=>{modal.close();if(fn)fn()};modal.showModal();
 }
 const confirmAction=(title,msg,ok,fn)=>panel(title,'<p>'+esc(msg)+'</p>',ok,fn);
-function addAt(day,index,insert=false){
+function addAt(day,index,insert=false,motion){
  if(index===undefined){
   index=view.findIndex(r=>!conflict(r[0].lane,day,day));
   if(index<0)index=view.length;
@@ -616,7 +662,7 @@ function addAt(day,index,insert=false){
  const lane=insert?null:view[index]?.[0].lane;
  if(conflict(lane,day,day))return toast('该位置已有任务，请换个空格或显示已完成任务');
  const t={id:uid(),title:'新任务',start:day,days:[blank()],color:palette[tasks().length%palette.length]};
- change(()=>place(t,index,insert));
+ change(()=>place(t,index,insert),motion);
  editTitle(t,true);
 }
 function editTitle(t,initial=false){
@@ -696,6 +742,10 @@ sc.addEventListener('dblclick',e=>{
 $('add').onclick=()=>{locate(today);addAt(today)};
 $('undo').onclick=()=>historyStep(true);$('redo').onclick=()=>historyStep(false);
 $('show').onclick=()=>{state.show=!state.show;save();draw()};
+$('autoFill').onclick=()=>{
+ const moved=change(()=>{state.autoFill=!state.autoFill});
+ toast(state.autoFill?(moved?'已开启自动补空，上移 '+moved+' 项任务':'已开启自动向上补空'):'已关闭自动补空，保留当前排布');
+};
 $('now').onclick=()=>locate(today);
 $('prev').onclick=()=>go(anchor().day-7);$('next').onclick=()=>go(anchor().day+7);
 $('month').onclick=()=>{
@@ -709,6 +759,7 @@ $('guide').onclick=()=>panel('操作指南','<p>日期不重叠的任务可以�
  ['记录进度','单击标题改名，按回车保存。直接在日期格里输入，回车换行。'],
  ['标记完成','每天有文字才显示圆圈、计入进度。勾完所有有内容的日期，任务自动完成。标题旁的方框可勾选整项。'],
  ['更改日期','拖动任务左右边缘调整时长，拖动标题栏平移。'],
+ ['自动向上补空','开启后立即补空，以后移动、删除或缩短任务时也会自动整理。跨天任务整体移动，隐藏的已完成任务仍占位。关闭后可手动留空。'],
  ['移动任务','拖动标题栏换行时，按整条任务的日期范围判断。看到「向下挤」后松手，日期冲突的任务会逐行下移，无冲突的任务留在原处。按 Esc 取消。'],
  ['调整排序','拖到行间或表头下沿，出现「另起一行」时松手即可插入。拖左侧序号移动整行。设置里的「紧凑排列」可合并空档。'],
  ['浏览日期','按住 Shift 滚动鼠标滚轮，或使用顶部箭头翻周。拖动表头边界调整列宽，双击边界还原。'],
@@ -987,20 +1038,20 @@ document.addEventListener('pointerup',e=>{
  const {mode,t,index,a,b}=g;
  if(mode==='width'){record(g.before);save();return}
  if(g.blocked){toast(g.hiddenConflict?'下移会影响隐藏的任务，请先打开「显示已完成」':'日期重叠，请换个空档或拖到行间新建一行');return}
- if(mode==='add'){if(g.inside)moveWithMotion(()=>addAt(a,index,g.insert),g);return}
+ if(mode==='add'){if(g.inside)addAt(a,index,g.insert,g);return}
  if(mode==='sort'){
   const old=view.findIndex(r=>r.includes(t));
-  if(index!==old&&index!==old+1)moveWithMotion(()=>change(()=>reorder(t,index)),g);
+  if(index!==old&&index!==old+1)change(()=>reorder(t,index),g);
   return;
  }
  if(mode==='move'){
   if(!g.inside||g.cx<sc.getBoundingClientRect().left+rail)return;
   if(a===t.start&&g.lane===t.lane)return;
-  moveWithMotion(()=>change(()=>{
+  change(()=>{
    t.start=a;delete t.sample;
    if(g.push)commitRows(g.push.list);
    else place(t,index,g.insert);
-  }),g);return;
+  },g);return;
  }
  if(a!==t.start||b!==end(t))resizeTask(t,a,b);
 });
