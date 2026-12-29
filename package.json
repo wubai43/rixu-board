@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "scripts": {
-    "test": "node tests/check.cjs && node tests/checkbackup.cjs"
+    "test": "node tests/check.cjs && node tests/checkbackup.cjs && node tests/motion.cjs"
   },
   "devDependencies": {
     "playwright-core": "1.66.1"

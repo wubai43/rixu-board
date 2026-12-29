@@ -123,7 +123,23 @@ dialog .flex{justify-content:flex-end;gap:10px;margin-top:20px}
 .key b{min-width:86px;color:var(--ink)}
 #toast{z-index:30;position:fixed;bottom:54px;left:50%;transform:translateX(-50%);padding:10px 18px;color:white;background:#233c40;border-radius:9px;box-shadow:0 4px 12px #21333d20;font-size:13px;pointer-events:none}
 #ghost{position:fixed;pointer-events:none;z-index:8;box-shadow:0 4px 14px #1c3d4826,0 0 0 2px var(--green);border-radius:8px;background:#e1f5f0ef;display:flex;align-items:center;justify-content:center;font-weight:600;color:#105f51;overflow:hidden;padding:10px;text-align:center}
-#line{position:fixed;z-index:9;pointer-events:none;height:3px;background:var(--green);border-radius:3px}
+
+#line{position:fixed;z-index:7;pointer-events:none;top:0;height:40px;border-radius:9px;background:linear-gradient(0deg,#16161509,#1616151c,#16161509);box-shadow:inset 0 0 0 1px #16161517}
+#line:before,#line:after{content:"";position:absolute;top:50%;transform:translateY(-50%)}
+#line:before{left:6px;right:6px;height:3px;background:var(--ink);border-radius:2px;box-shadow:0 0 0 2px #fff9}
+#line:after{left:4px;width:10px;height:10px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2px white}
+#ghost{top:0;left:0;white-space:nowrap;gap:8px;flex-direction:column;font-size:13px}
+#ghost b{max-width:100%;text-overflow:ellipsis;overflow:hidden;font-size:14px;line-height:1.4}
+#ghost small{font-size:12px;line-height:1.25;opacity:.85}
+#ghost.moving:not(.blocked){background:var(--drag-fill);box-shadow:0 6px 18px #13131e20,0 0 0 1.5px var(--drag-color)}
+#ghost.inserting:not(.blocked){background:var(--ink);color:white;font-size:13px;border-radius:18px;padding:0 10px;box-shadow:0 2px 7px #0003,0 0 0 2px #fff}
+.dragging .bar.in-flight{opacity:.3;transition:opacity .1s}
+@media(prefers-reduced-motion:no-preference){
+ #ghost{transition:transform .115s cubic-bezier(.2,.8,.3,1),width .115s ease-out,height .115s ease-out,border-radius .12s}
+ #line{transition:transform .095s ease-out;animation:reveal-slot .12s ease-out}
+ @keyframes reveal-slot{from{opacity:.3}to{opacity:1}}
+}
+
 .dragging,.dragging *{user-select:none!important;cursor:var(--cursor)!important}
 .dragging .bar{pointer-events:none}
 @media(max-width:900px){:root{--pad:14px;--rail:50px}.rail{gap:1px}.rail svg{width:13px}.tools,header{gap:8px}header{height:60px}.tools{height:64px}footer .hint,.saved span{display:none}.switch{padding:0 4px}#month{font-size:18px}}
@@ -576,7 +592,7 @@ function go(d,offset=0){closePop();build(d,offset)}
 function locate(d){go(d-(sc.clientWidth>490?1:0))}
 function closePop(){pop.hidden=true}
 function openPop(html,x0,y0,right=false){
- pop.innerHTML=html;pop.hidden=false;
+ pop.innerHTML=html;pop.hidden=false;pop.dataset.scroll=sc.scrollLeft+','+sc.scrollTop;
  pop.style.left=Math.max(6,Math.min(innerWidth-pop.offsetWidth-7,x0-(right?pop.offsetWidth:0)))+'px';
  pop.style.top=Math.max(6,Math.min(innerHeight-pop.offsetHeight-7,y0))+'px';
 }
@@ -687,7 +703,7 @@ $('guide').onclick=()=>panel('操作指南','<p>日期不重叠的任务可以�
  ['记录进度','单击标题改名，按回车保存。直接在日期格里输入，回车换行。'],
  ['标记完成','每天有文字才显示圆圈、计入进度。勾完所有有内容的日期，任务自动完成。标题旁的方框可勾选整项。'],
  ['更改日期','拖动任务左右边缘调整时长，拖动标题栏平移。'],
- ['调整排序','拖标题栏到其他行空档，或拖到行间横线处单独成行。拖左侧序号移动整行。设置里的「紧凑排列」可合并空档。'],
+ ['调整排序','拖标题栏到行中间的空档可并排放置。拖到行间或表头下沿，出现「另起一行」时松手即可插入。拖左侧序号移动整行。设置里的「紧凑排列」可合并空档。'],
  ['浏览日期','按住 Shift 滚动鼠标滚轮，或使用顶部箭头翻周。拖动表头边界调整列宽，双击边界还原。'],
  ['更多操作','右键任务或点击 ··· 改色、复制、删除。按 Ctrl+Z 撤销，Ctrl+Y 重做。']
  ].map(([a,b])=>'<div class="key"><b>'+a+'</b><span>'+b+'</span></div>').join('')+'<p style="font-size:12px">'+(nativeMode?'数据自动保存在程序旁的「日序数据」文件夹。':'数据自动保存在此浏览器中。')+'点击页头保存状态可管理备份和历史版本。</p>','知道了');
@@ -723,9 +739,38 @@ function slot(y){
  for(let i=0;i<list.length;i++){let r=list[i].getBoundingClientRect();if(y<r.top+r.height/2)return i}
  return list.length;
 }
+const snapRadius=20;
+const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
 function lineAt(index){
  const sr=sc.getBoundingClientRect(),r=rows.children[index].getBoundingClientRect();
- $('line').hidden=false;Object.assign($('line').style,{left:sr.left+'px',width:sc.clientWidth+'px',top:Math.max(sr.top+dates.offsetHeight,Math.min(r.top-1,sr.bottom-2))+'px'});
+ const y=between(r.top,sr.top+dates.offsetHeight,sr.top+sc.clientHeight-2);
+ const line=$('line');
+ Object.assign(line.style,{left:sr.left+3+'px',width:sc.clientWidth-6+'px',height:snapRadius*2+'px',transform:'translateY('+(y-snapRadius)+'px)'});
+ line.hidden=false;return y;
+}
+// Record visual positions before replacing the grid, then animate only bars
+// that actually moved. Hit testing always uses the stationary row boxes.
+function moveWithMotion(update,g){
+ if(reduceMotion.matches){update();return}
+ const old=new Map();
+ for(const el of rows.querySelectorAll('.bar'))old.set(el.dataset.task,el.getBoundingClientRect());
+ update();
+ const viewport=sc.getBoundingClientRect();
+ for(const el of rows.querySelectorAll('.bar')){
+  const id=el.dataset.task,from=old.get(id);
+  if(!from)continue;
+  const to=el.getBoundingClientRect();
+  if(to.right<viewport.left||to.left>viewport.right||to.bottom<viewport.top||to.top>viewport.bottom)continue;
+  const active=g.mode==='move'&&g.t.id===id;
+  const rect=active&&g.previewRect?g.previewRect:from;
+  const dx=rect.left-to.left,dy=rect.top-to.top;
+  if(!active&&Math.abs(dx)<.5&&Math.abs(dy)<.5)continue;
+  const lift=active&&!g.insert?-4:0;
+  el.animate([
+   {transform:'translate3d('+dx+'px,'+(dy+lift)+'px,0) scale('+(active?1.012:1)+')',...(active?{opacity:.72}:{})},
+   {transform:'translate3d(0,0,0) scale(1)'}
+  ],{duration:active?200:230,easing:'cubic-bezier(.2,.78,.24,1)'});
+ }
 }
 function place(t,index,insert=false){
  const before=view[index]?.[0].lane;
@@ -743,55 +788,81 @@ function reorder(t,index){
  list.splice(target?list.findIndex(r=>r[0].lane===target):list.length,0,source);
  commitRows(list);
 }
-function rowTarget(cy){
+function rowTarget(g,top){
+ const cy=g.cy;
  for(let i=0;i<rows.children.length;i++){
   const rect=rows.children[i].getBoundingClientRect();
   if(cy>=rect.bottom)continue;
-  if(cy<rect.top+7&&i<=view.length)return {index:i,insert:true,rect};
-  if(cy>rect.bottom-7&&i<view.length)return {index:i+1,insert:true,rect};
+  const sameRow=g.mode==='move'&&view[i]?.includes(g.t);
+  const horizontal=sameRow&&Math.abs(cy-g.y)<12&&Math.abs(g.cx-g.x)>Math.abs(cy-g.y);
+  if(!horizontal){
+   // A little hysteresis holds the picked gap during small hand movements.
+   const radius=k=>snapRadius+(g.insert&&g.index===k?4:0);
+   if(i<=view.length&&rect.top>=top-1&&Math.abs(cy-rect.top)<=radius(i))return {index:i,insert:true,rect};
+   if(i<view.length&&rect.bottom-cy<=radius(i+1))return {index:i+1,insert:true,rect};
+  }
   return {index:Math.min(i,view.length),insert:false,rect};
  }
  return {index:view.length,insert:false,rect:rows.lastElementChild.getBoundingClientRect()};
 }
 const between=(v,a,b)=>Math.max(a,Math.min(v,b));
+function positionGhost(left,top,w,h){
+ const ghost=$('ghost');
+ Object.assign(ghost.style,{transform:'translate3d('+left+'px,'+top+'px,0)',width:w+'px',height:h+'px'});
+ ghost.hidden=false;
+}
 function preview(){
  const g=drag;if(!g||!g.active)return;
  const sr=sc.getBoundingClientRect(),top=sr.top+dates.offsetHeight,cx=g.cx,cy=g.cy,t=g.t;
- g.inside=cx>=sr.left&&cx<=sr.right&&cy>=top&&cy<=sr.bottom;
- $('line').hidden=$('ghost').hidden=true;$('ghost').classList.remove('blocked');g.blocked=false;
+ const canInsert=g.mode==='add'||g.mode==='move',ghost=$('ghost');
+ // The bottom of the date header is a usable drop zone for the very first row.
+ const minY=canInsert&&sc.scrollTop<1?top-snapRadius:top;
+ g.inside=cx>=sr.left+rail&&cx<=sr.left+sc.clientWidth&&cy>=minY&&cy<=sr.top+sc.clientHeight;
+ g.blocked=false;
  if(g.mode==='width'){
   const w=between(Math.round(g.w+cx-g.x),116,510);
   if(w!==state.widths[g.day]){state.widths[g.day]=w;build(g.anchor.day,g.anchor.offset)}
   return;
  }
- if(!g.inside&&g.mode==='add'){
-  Object.assign($('ghost').style,{left:cx+8+'px',top:cy+9+'px',width:'120px',height:'46px'});
-  $('ghost').hidden=false;$('ghost').textContent='＋ 新任务';return;
+ if(g.mode==='sort'){g.index=slot(cy);lineAt(g.index);return}
+ if(!g.inside&&canInsert){
+  g.insert=false;$('line').hidden=true;
+  ghost.className='';ghost.textContent=t?t.title:'＋ 新任务';
+  positionGhost(cx+9,cy+9,138,42);return;
  }
  const dest=dayAt(between(cx,sr.left+rail,sr.right-1));
- if(g.mode==='sort'){g.index=slot(cy);lineAt(g.index);return}
  const row=t?rows.children[view.findIndex(r=>r.includes(t))]:null,rect=row?.getBoundingClientRect();
  let a=t?.start??dest,b=t?end(t):dest,yy=rect?.top??cy-42,hh=rect?.height??88;
- if(g.mode==='move'||g.mode==='add'){
+ if(canInsert){
   if(t){const delta=dest-g.day;a+=delta;b+=delta}
-  const target=rowTarget(cy);
+  const target=rowTarget(g,top);
   g.index=target.index;g.insert=target.insert;
-  if(g.insert){lineAt(g.index);yy=cy-hh/2}
-  else {yy=target.rect.top;hh=target.rect.height}
+  if(g.insert)yy=lineAt(g.index);
+  else {yy=target.rect.top;hh=target.rect.height;$('line').hidden=true}
   g.lane=g.insert?null:view[g.index]?.[0].lane;
  }else{
   g.lane=t.lane;
   if(g.mode==='left')a=Math.min(dest,b);
   if(g.mode==='right')b=Math.max(dest,a);
  }
- g.blocked=!!conflict(g.lane,a,b,t);
- g.a=a;g.b=b;
+ g.blocked=!!conflict(g.lane,a,b,t);g.a=a;g.b=b;
  const px=d=>x(between(d,first,last+1))-sc.scrollLeft+sr.left;
- let l=Math.max(sr.left+rail+3,px(a)+8),right=Math.min(sr.right-3,px(b+1)-8);
- const ghost=$('ghost');ghost.hidden=false;
- Object.assign(ghost.style,{left:l+'px',top:between(yy+9,top+2,Math.max(top+2,sr.bottom-hh+8))+'px',width:Math.max(35,right-l)+'px',height:Math.min(sr.bottom-top-5,hh-18)+'px'});
- ghost.classList.toggle('blocked',g.blocked);
- ghost.textContent=g.blocked?'日期重叠':(g.insert?'另起一行 · ':g.mode==='add'?'新任务 · ':'')+short(a)+(a===b?'':' – '+short(b));
+ const l=Math.max(sr.left+rail+3,px(a)+8),right=Math.min(sr.right-3,px(b+1)-8);
+ const period=short(a)+(a===b?'':' – '+short(b));
+ ghost.className=g.blocked?'blocked':g.insert?'inserting':t?'moving':'';
+ if(g.insert){
+  const w=Math.min(sc.clientWidth-14,b===a?178:244);
+  ghost.textContent='＋ 另起一行 · '+period;
+  positionGhost(between((l+right-w)/2,sr.left+7,sr.right-w-7),yy-16,w,32);
+ }else{
+  if(g.blocked)ghost.textContent='日期重叠';
+  else if(t){
+   ghost.style.setProperty('--drag-color',t.color);
+   ghost.style.setProperty('--drag-fill',tint(t.color,.11));
+   ghost.innerHTML='<b>'+esc(t.title||'未命名任务')+'</b><small>'+period+'</small>';
+  }else ghost.textContent='新任务 · '+period;
+  positionGhost(l,between(yy+9,top+2,Math.max(top+2,sr.bottom-hh+8)),Math.max(35,right-l),Math.min(sr.bottom-top-5,hh-18));
+ }
 }
 function cancelDrag(){
  if(!drag)return;
@@ -801,6 +872,7 @@ function cancelDrag(){
  finishDrag();
 }
 function finishDrag(){
+ rows.querySelector('.in-flight')?.classList.remove('in-flight');
  clearInterval(drag?.timer);$('ghost').hidden=$('line').hidden=true;document.body.classList.remove('dragging');drag=null;
 }
 document.addEventListener('pointerdown',e=>{
@@ -838,13 +910,14 @@ document.addEventListener('pointermove',e=>{
   if(Math.hypot(g.x-g.cx,g.y-g.cy)<5)return;
   g.active=true;document.body.setPointerCapture(e.pointerId);
   document.body.classList.add('dragging');
+  if(g.mode==='move')barBy(g.t.id)?.classList.add('in-flight');
   document.body.style.setProperty('--cursor',g.mode==='width'?'col-resize':['left','right'].includes(g.mode)?'ew-resize':'grabbing');
   g.timer=setInterval(()=>{
    if(!drag||g.mode==='width')return;
    const r=sc.getBoundingClientRect();
    if(g.cy<r.top||g.cy>r.bottom+45)return;
    let dx=g.mode==='sort'?0:g.cx>r.right-26?12:g.cx<r.left+rail+16?-12:0;
-   let dy=!['move','add','sort'].includes(g.mode)?0:g.cy>r.bottom-28?10:g.cy<r.top+dates.offsetHeight+18?-10:0;
+   let dy=!['move','add','sort'].includes(g.mode)?0:g.cy>r.bottom-28?10:g.cy<r.top+dates.offsetHeight-2?-10:0;
    if(dx||dy){sc.scrollBy(dx,dy);preview()}
   },24);
  }
@@ -855,27 +928,29 @@ document.addEventListener('pointerup',e=>{
  const g=drag;
  if(!g.active){finishDrag();return}
  g.cx=e.clientX;g.cy=e.clientY;preview();
+ if(g.mode==='move'&&g.inside&&!g.insert&&!g.blocked)g.previewRect=$('ghost').getBoundingClientRect();
  finishDrag();ignoreClick=true;setTimeout(()=>ignoreClick=false,80);
  const {mode,t,index,a,b}=g;
  if(mode==='width'){record(g.before);save();return}
  if(g.blocked){toast('同一行的日期不能重叠，请换个空档或拖到行间新建一行');return}
- if(mode==='add'){if(g.inside&&g.cx>sc.getBoundingClientRect().left+rail)addAt(a,index,g.insert);return}
+ if(mode==='add'){if(g.inside)moveWithMotion(()=>addAt(a,index,g.insert),g);return}
  if(mode==='sort'){
   const old=view.findIndex(r=>r.includes(t));
-  if(index!==old&&index!==old+1)change(()=>reorder(t,index));
+  if(index!==old&&index!==old+1)moveWithMotion(()=>change(()=>reorder(t,index)),g);
   return;
  }
  if(mode==='move'){
   if(!g.inside||g.cx<sc.getBoundingClientRect().left+rail)return;
   if(a===t.start&&g.lane===t.lane)return;
-  change(()=>{t.start=a;delete t.sample;place(t,index,g.insert)});return;
+  moveWithMotion(()=>change(()=>{t.start=a;delete t.sample;place(t,index,g.insert)}),g);return;
  }
  if(a!==t.start||b!==end(t))resizeTask(t,a,b);
 });
 document.addEventListener('pointercancel',cancelDrag);window.addEventListener('blur',cancelDrag);
 let scrollTimer;
 sc.addEventListener('scroll',()=>{
- $('hovercell').hidden=true;updateMonth();closePop();
+ $('hovercell').hidden=true;updateMonth();
+ if(!pop.hidden&&pop.dataset.scroll!==sc.scrollLeft+','+sc.scrollTop)closePop();
  clearTimeout(scrollTimer);
  const p=anchor();
  if((p.day-first<9||last-p.day<16)&&drag?.mode!=='width'){
