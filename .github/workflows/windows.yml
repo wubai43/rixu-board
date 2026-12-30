@@ -1,0 +1,90 @@
+name: Windows build and signing
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Submit this main build for manual SignPath approval
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      version: ${{ steps.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test board
+        shell: pwsh
+        run: |
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm test
+      - name: Build Windows x64
+        id: build
+        shell: pwsh
+        run: |
+          ./build.ps1
+          Copy-Item -LiteralPath 'dist/日序看板.exe' -Destination dist/Rixu.exe
+          $version = (Get-Item dist/Rixu.exe).VersionInfo.ProductVersion
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Get-FileHash -LiteralPath dist/Rixu.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: Rixu-unsigned-${{ github.run_attempt }}
+          path: dist/Rixu.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  sign:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.sign && github.ref == 'refs/heads/main' && github.repository == 'wubai43/rixu-board'
+    runs-on: windows-2025
+    timeout-minutes: 75
+    steps:
+      - name: Submit to SignPath and wait for approval
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ needs.build.outputs.artifact }}
+          parameters: |
+            version: "${{ needs.build.outputs.version }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+      - name: Verify publisher and version
+        shell: pwsh
+        env:
+          EXPECTED_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          $file = Get-Item -LiteralPath signed/Rixu.exe
+          $sig = Get-AuthenticodeSignature -LiteralPath $file.FullName
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '(^|,\s*)CN=SignPath Foundation(,|$)') {
+            throw 'Signature is missing, invalid, or from an unexpected publisher.'
+          }
+          if ($file.VersionInfo.ProductName -cne 'Rixu Board' -or $file.VersionInfo.ProductVersion -cne $env:EXPECTED_VERSION -or $file.VersionInfo.FileVersion -cne $env:EXPECTED_VERSION) {
+            throw 'Unexpected metadata on signed file.'
+          }
+          Get-FileHash -LiteralPath $file.FullName
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Rixu-signed-${{ github.run_attempt }}
+          path: signed/Rixu.exe
+          if-no-files-found: error

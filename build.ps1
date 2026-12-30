@@ -8,6 +8,18 @@ try {
     $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
     if (!(Test-Path -LiteralPath $compiler)) { throw 'Missing .NET Framework x64 compiler.' }
     New-Item -ItemType Directory -Force -Path 'build','dist' | Out-Null
+    $appVersion = (Get-Content -Raw -Encoding UTF8 -LiteralPath 'package.json' | ConvertFrom-Json).version
+    if ($appVersion -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a numeric major.minor.patch version.' }
+    $fileVersion = "$appVersion.0"
+    @"
+using System.Reflection;
+[assembly: AssemblyTitle("日序任务看板")]
+[assembly: AssemblyProduct("Rixu Board")]
+[assembly: AssemblyCompany("wubai43")]
+[assembly: AssemblyVersion("$fileVersion")]
+[assembly: AssemblyFileVersion("$fileVersion")]
+[assembly: AssemblyInformationalVersion("$fileVersion")]
+"@ | Set-Content -Encoding UTF8 -LiteralPath 'build\Version.cs'
     $archive = "build\WebView2-$version.zip"
     if (!(Test-Path -LiteralPath $archive) -or (Get-FileHash $archive).Hash -ne $digest) {
         Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $archive
@@ -25,10 +37,15 @@ try {
         '/resource:build\wv\runtimes\win-x64\native\WebView2Loader.dll,Loader',
         '/resource:build\wv\LICENSE.txt,LICENSE.txt',
         '/resource:build\wv\NOTICE.txt,NOTICE.txt',
+        '/resource:LICENSE,Rixu-LICENSE.txt',
         '/resource:index.html,Screen'
     )
-    & $compiler @options 'windows\Board.cs'
+    & $compiler @options 'windows\Board.cs' 'build\Version.cs'
     if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
+    $info = (Get-Item -LiteralPath 'dist\日序看板.exe').VersionInfo
+    if ($info.ProductName -cne 'Rixu Board' -or $info.ProductVersion -cne $fileVersion -or $info.FileVersion -cne $fileVersion) {
+        throw 'Unexpected product or version metadata.'
+    }
     Write-Output (Resolve-Path -LiteralPath 'dist\日序看板.exe').Path
 } finally {
     Pop-Location

@@ -1,6 +1,8 @@
 # 日序 · 任务看板
 
-用日期表格安排跨天任务。支持独立的 Windows 桌面应用和单文件网页，两者共用同一份界面代码。
+Rixu Board 用日期表格安排跨天任务。支持独立的 Windows 桌面应用和单文件网页，两者共用同一份界面代码。
+
+[下载正式版](https://github.com/wubai43/rixu-board/releases/latest) · [Code signing policy](#code-signing-policy) · [MIT 许可证](LICENSE)
 
 ![日序看板截图，展示示例任务](docs/preview.png)
 
@@ -52,3 +54,20 @@ npm test
 ```
 
 测试使用隔离的浏览器环境，覆盖跨天拖动、同一行排列、空白格计数、撤销和备份恢复。临时文件保存在 `test-results`。
+
+## Code signing policy
+
+**当前状态**　日序正在准备申请 SignPath Foundation 的开源签名服务。v1.0.0 的 Windows 程序未签名。正式版本的签名状态以各版本发布说明和文件的数字签名为准。
+
+获批后，使用此服务签名的版本将注明 “Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)”。
+
+- **作者、代码审查和签名审批**　[@wubai43](https://github.com/wubai43) 维护本项目，审查外部贡献并逐次批准正式签名请求。参与者须在 GitHub 和 SignPath 上开启多因素认证。
+- **构建与核验**　[GitHub Actions](https://github.com/wubai43/rixu-board/actions/workflows/windows.yml) 从 main 分支测试和构建。仅对本项目生成的 Windows EXE 请求签名。签名后校验发布者、产品名和版本，发布前再次核对提交和文件哈希。参见[签名配置](docs/signing.md)。
+
+## 隐私与移除
+
+看板不会主动上传任务、注意事项或备份，也不集成统计或广告服务。导出文件由用户选择保存位置。Windows 版使用 [Microsoft Edge WebView2](https://privacy.microsoft.com/zh-cn/privacystatement) 运行网页，网页版使用你选择的浏览器。运行时、操作系统和浏览器自身的更新及诊断功能由各自的设置控制。
+
+桌面版免安装。移除前可先导出备份，关闭程序后删除 EXE 即可。保留「日序数据」可以继续使用原记录。只有确定不再需要任务和历史备份时，才删除该目录。网页版可删除 HTML 文件，并按需在浏览器中清理对应的本地存储。
+
+项目自有代码采用 [MIT 许可证](LICENSE)。WebView2 SDK 组件保留微软原有许可和声明，桌面版随附这些文件。
