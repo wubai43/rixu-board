@@ -160,7 +160,7 @@ button:focus-visible,[tabindex]:focus-visible{outline-color:#525255}
 button{transition:transform .18s,background .18s,box-shadow .2s}
 button:active:not(:disabled){transform:scale(.97)}
 header{isolation:isolate;position:relative;overflow:hidden;background:#19191c;color:white;border:0;height:clamp(94px,12.6vh,125px);border-radius:24px;margin:20px var(--pad) 0;padding:0 27px 0 30px;gap:0}
-#alloy{width:108%;height:124%;position:absolute;left:-4%;top:-12%;pointer-events:none;z-index:-2;transition:transform 1.25s cubic-bezier(.19,1,.22,1)}
+#alloy{width:100%;height:100%;position:absolute;inset:0;pointer-events:none;z-index:-2}
 header:after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 1px #10111f26,inset 0 2px 3px #fff4,inset 0 -1px 3px #0003}
 .terminal{display:grid;gap:8px}
 .status,.actions,h1{display:flex;align-items:center}
@@ -255,6 +255,14 @@ footer .dot{background:#c5c5c0}
 header{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,1.95fr) minmax(max-content,1fr);column-gap:clamp(14px,1.8vw,42px)}
 .actions{justify-self:end}
 .memo{display:flex;align-items:stretch;min-width:0;height:calc(100% - 24px);padding:10px 9px 10px 15px;gap:12px;color:#19191c;background:#ffffffdb;border:1px solid #fffd;backdrop-filter:blur(18px);border-radius:16px;box-shadow:inset 0 1px 0 #fff9,0 2px 12px #11112612;transition:background .18s}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+ .memo{position:relative}
+ .memo:hover{background-color:#ffffffc4}
+ .memo::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;
+  background:radial-gradient(ellipse 170px 95px at var(--glint,-200px 0),#ffffffe6,#d2ecff70 48%,transparent 100%);
+  opacity:0;transition:opacity .28s}
+ .memo:hover:not(:focus-within)::before{opacity:1}
+}
 .memo:focus-within{background:#fffffff5}
 .memo label{font-size:13px;display:flex;align-items:center;gap:6px;font-weight:600;cursor:text;white-space:nowrap;align-self:flex-start;line-height:21px}
 .memo label svg{width:16px;height:16px}
@@ -1135,33 +1143,98 @@ locate(today);if(loadError){showSave();backups()}else save();
   for(let k=1;k<=3;k++)ramp[i*3+k-1]=a[k]+(b[k]-a[k])*f;
  }
  const clamp=x=>Math.max(0,Math.min(x,1)),smooth=v=>clamp(v)**2*(3-2*clamp(v));
- function paint(){
-  const scale=Math.min(1.6,devicePixelRatio||1),w=canvas.width=Math.round(band.clientWidth*scale*1.08),h=canvas.height=Math.round(band.clientHeight*scale*1.24);
-  if(!w||!h)return;
-  const pixels=ctx.createImageData(w,h),data=pixels.data;
+ const memo=band.querySelector('.memo');
+ let field,base,mask,pixels,frame=0,last=0;
+ let x=.5,y=.5,power=0,targetX=x,targetY=y,active=false;
+
+ // Cache the metal's contours and grain so the reflection stays smooth as it moves.
+ function resize(){
+  const width=band.clientWidth,height=band.clientHeight;
+  if(!width||!height)return;
+  const scale=Math.min(1.6,devicePixelRatio||1,2000/width,Math.sqrt(260000/(width*height)));
+  const w=canvas.width=Math.round(width*scale),h=canvas.height=Math.round(height*scale);
+  pixels=ctx.createImageData(w,h);
+  field=new Float32Array(w*h);
+  base=new Float32Array(w*h);
+  mask=new Float32Array(w);
+  const shade=width*1.08<520?.41:width*1.08<850?.27:.20;
   for(let u=0;u<w;u++){
-   const x=u/w;
-   const mask=smooth((x-(w/scale<520?.41:w/scale<850?.27:.20))/.21),f1=Math.sin(x*11-1.9),f2=Math.sin(x*19+1.45),f3=Math.cos(x*10+.9);
+   const a=(u/w+.04)/1.08;
+   mask[u]=smooth((a-shade)/.21);
+   const f1=Math.sin(a*11-1.9),f2=Math.sin(a*19+1.45),f3=Math.cos(a*10+.9);
    for(let v=0;v<h;v++){
-    const y=v/h,idx=(v*w+u)*4;
-    const m=y-.5;
-    const val=.43+.24*f1+.065*f2+.12*f3*m+.26*Math.cos(x*14+1.57*y-1.45)+.19*m+.075*Math.sin(x*25-2.9*y);
-    const ix=Math.round(4095*clamp(val))*3;
-    const base=24+21*(1-y)*(1-x)+16*m*m+10*Math.cos(x*16+y*2);
-    const noise=(Math.random()-.5)*2.4;
-    for(let c=0;c<3;c++)data[idx+c]=(base+c*2.4)*(1-mask)+ramp[ix+c]*mask+noise;
-    data[idx+3]=255;
+    const b=(v/h+.12)/1.24,m=b-.5,i=v*w+u;
+    field[i]=.43+.24*f1+.065*f2+.12*f3*m+.26*Math.cos(a*14+1.57*b-1.45)+.19*m+.075*Math.sin(a*25-2.9*b);
+    const dark=24+21*(1-b)*(1-a)+16*m*m+10*Math.cos(a*16+b*2);
+    base[i]=dark*(1-mask[u])+(Math.random()-.5)*2.4;
+    pixels.data[i*4+3]=255;
+   }
+  }
+  paint();
+ }
+ function paint(){
+  if(!pixels)return;
+  const {width:w,height:h,data}=pixels;
+  // Bend the colour bands near the pointer, keeping the title on a dark surface.
+  const width=band.clientWidth,radius=Math.min(.24,260/width);
+  if(power&&memo.matches(':hover')){
+   memo.style.setProperty('--glint',(x*width-memo.offsetLeft)+'px '+(y*band.clientHeight-memo.offsetTop)+'px');
+  }
+  for(let v=0,i=0;v<h;v++){
+   const dy=v/h-y,spread=1+dy*dy*2.8,tilt=.085*(y-.5)-.065*dy;
+   for(let u=0;u<w;u++,i++){
+    const dx=(u/w-x)/radius;
+    const lens=power/(spread+dx*dx),light=lens/(spread+dx*dx);
+    const bend=lens*(tilt+.16*dx)+.055*light;
+    const ix=Math.round(4095*clamp(field[i]+bend))*3;
+    const mix=mask[u],dark=1-mix,glow=light*(34+12*dark),k=i*4;
+    data[k]=base[i]+mix*ramp[ix]+glow*.78;
+    data[k+1]=base[i]+mix*ramp[ix+1]+dark*2.4+glow*.94;
+    data[k+2]=base[i]+mix*ramp[ix+2]+dark*4.8+glow*1.2;
    }
   }
   ctx.putImageData(pixels,0,0);
  }
- new ResizeObserver(paint).observe(band);
- const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+ function tick(now){
+  const dt=last?Math.min(50,now-last):16;
+  last=now;
+  const follow=1-Math.exp(-dt/65),goal=active?1:0;
+  x+=(targetX-x)*follow;
+  y+=(targetY-y)*follow;
+  power+=(goal-power)*(1-Math.exp(-dt/(active?90:145)));
+  const settled=Math.abs(goal-power)<.002&&Math.abs(x-targetX)+Math.abs(y-targetY)<.0003;
+  if(settled){power=goal;x=targetX;y=targetY}
+  paint();
+  frame=settled?0:requestAnimationFrame(tick);
+ }
+ function animate(){
+  if(!frame){last=0;frame=requestAnimationFrame(tick)}
+ }
+ function release(){
+  if(!active)return;
+  active=false;
+  animate();
+ }
+ function reset(){
+  cancelAnimationFrame(frame);
+  active=false;frame=0;power=0;
+  paint();
+ }
+ new ResizeObserver(resize).observe(band);
  band.addEventListener('pointermove',e=>{
-  if(reduce.matches||e.pointerType==='touch'||e.buttons)return;
-  const r=band.getBoundingClientRect(),u=(e.clientX-r.left)/r.width-.5,v=(e.clientY-r.top)/r.height-.5;
-  canvas.style.transform='translate3d('+(-u*5)+'%,'+(-v*14)+'%,0) scaleX('+(1.02+.04*u)+') skewX('+(v*18)+'deg)';
+  if(reduceMotion.matches||e.pointerType==='touch'||e.buttons)return;
+  if(document.activeElement===$('memo')&&e.target.closest('.memo'))return release();
+  const r=band.getBoundingClientRect();
+  targetX=clamp((e.clientX-r.left)/r.width);
+  targetY=clamp((e.clientY-r.top)/r.height);
+  if(!active&&!power){x=targetX;y=targetY}
+  active=true;
+  animate();
  });
- band.addEventListener('pointerleave',()=>canvas.style.transform='');
+ for(const event of ['pointerleave','pointercancel','pointerdown'])band.addEventListener(event,release);
+ $('memo').addEventListener('focus',release);
+ window.addEventListener('blur',release);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)reset()});
+ reduceMotion.addEventListener('change',reset);
 })();
 </script></body></html>
