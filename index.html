@@ -306,6 +306,20 @@ dialog:has(#memoLarge){width:min(650px,92vw)}
  .actions{grid-area:1 / 2}
 }
 @media(max-width:480px){.memo label svg{display:none}.memo{padding-inline:8px;gap:5px}.memo textarea{padding-inline:6px 0}header{padding-block:7px}}
+.new-task{display:flex;align-items:stretch;gap:4px}
+.duration{position:relative;display:flex;color:#24252b}
+.duration svg{position:absolute;right:7px;top:50%;transform:translateY(-50%);width:14px;pointer-events:none}
+#newDays{appearance:none;font:inherit;font-size:14px;font-weight:550;color:inherit;cursor:pointer;
+ padding:0 24px 0 10px;border-radius:10px;border:1px solid #16162520;background:#ffffff9c}
+#newDays:hover{background:#fff;border-color:#16162545}
+#newDays:focus-visible{outline:2px solid #575a70;outline-offset:1px}
+@media(min-width:961px) and (max-width:1130px){.guide span{display:none}.guide{padding:0 8px}}
+@media(max-width:650px){
+ .new-task{gap:2px}
+ #newDays{font-size:12px;padding:0 16px 0 5px;border-radius:8px}
+ .duration svg{width:12px;right:3px}
+}
+@media(max-width:370px){#add svg:first-child{display:none}.guide{padding:0 4px}}
 </style></head>
 <body>
 <header>
@@ -323,7 +337,12 @@ dialog:has(#memoLarge){width:min(650px,92vw)}
 <button id="autoFill" class="switch" role="switch" aria-checked="false" title="沿原日期向上填补空位，遇到其他任务就停下"><span>自动向上补空</span><i></i></button>
 <div class="sep"></div>
 <button id="guide" class="guide" title="操作指南" data-icon="help"><span>操作指南</span></button>
-<button id="add" class="primary" title="点击在今天创建，或拖入指定日期" data-icon="plus">新建任务</button></div>
+<div class="new-task">
+<button id="add" class="primary" title="点击在今天创建，或拖入指定日期" data-icon="plus">新建任务</button>
+<label class="duration" data-icon="down" title="新建任务的天数（点击或拖出）">
+<select id="newDays" aria-label="新建任务天数">
+<option value="1">1 天</option><option value="3">3 天</option><option value="7">7 天</option>
+</select></label></div></div>
 </header>
 <div class="tools">
 <button id="month" title="跳转到日期"></button>
@@ -419,9 +438,9 @@ function parseBoard(str){
  for(const [d,w] of Object.entries(v.widths||{})){
   if(/^-?\d+$/.test(d)&&typeof w==='number'&&w>=116&&w<=510)widths[d]=w;
  }
- return {tasks:list,widths,show:v.show!==false,autoFill:v.autoFill===true,memo:typeof v.memo==='string'?v.memo:''};
+ return {tasks:list,widths,show:v.show!==false,autoFill:v.autoFill===true,newDays:[1,3,7].includes(v.newDays)?v.newDays:1,memo:typeof v.memo==='string'?v.memo:''};
 }
-let state={tasks:[],widths:{},show:true,autoFill:false,memo:''},fresh=false;
+let state={tasks:[],widths:{},show:true,autoFill:false,newDays:1,memo:''},fresh=false;
 try{
  if(nativeMode)disk=window.chrome.webview.hostObjects.sync.rixu;
  raw=nativeMode?(disk.Read()||null):localStorage.getItem(key);
@@ -603,6 +622,8 @@ document.addEventListener('keydown',e=>{
  }
 });
 function controls(){
+ $('newDays').value=state.newDays;
+ $('add').title='新建 '+state.newDays+' 天任务，点击从今天开始，或拖到起始日';
  $('autoFill').setAttribute('aria-checked',state.autoFill===true);
  $('undo').disabled=!past.length;$('redo').disabled=!future.length;$('show').setAttribute('aria-checked',state.show);
  $('firstImport').hidden=tasks().length>0;$('firstImport').onclick=chooseFile;const count=tasks().filter(complete).length;
@@ -715,14 +736,15 @@ function panel(title,html,yes,fn){
  $('accept').onclick=()=>{modal.close();if(fn)fn()};modal.showModal();
 }
 const confirmAction=(title,msg,ok,fn)=>panel(title,'<p>'+esc(msg)+'</p>',ok,fn);
-function addAt(day,index,insert=false,motion){
+function addAt(day,length,index,insert=false,motion){
+ const through=day+length-1;
  if(index===undefined){
-  index=view.findIndex(r=>!conflict(r[0].lane,day,day));
+  index=view.findIndex(r=>!conflict(r[0].lane,day,through));
   if(index<0)index=view.length;
  }
  const lane=insert?null:view[index]?.[0].lane;
- if(conflict(lane,day,day))return toast('该位置已有任务，请换个空格或显示已完成任务');
- const t={id:uid(),title:'新任务',start:day,days:[blank()],color:palette[tasks().length%palette.length]};
+ if(conflict(lane,day,through))return toast('该位置已有任务，请换个空格或显示已完成任务');
+ const t={id:uid(),title:'新任务',start:day,days:Array.from({length},blank),color:palette[tasks().length%palette.length]};
  change(()=>place(t,index,insert),motion);
  editTitle(t,true);
 }
@@ -798,7 +820,7 @@ sc.addEventListener('dblclick',e=>{
  if(e.target.matches('.handle')){const d=+e.target.dataset.date,p=anchor();if(state.widths[d]){record();delete state.widths[d];save();build(p.day,p.offset)}return}
  const row=e.target.closest('.row');if(!row||e.target.closest('.bar'))return;
  if(e.target.closest('.rail')){const t=find(row.dataset.id);if(t)locate(t.start);return}
- addAt(dayAt(e.clientX),Math.min(view.length,+row.dataset.r));
+ addAt(dayAt(e.clientX),1,Math.min(view.length,+row.dataset.r));
 });
 function bindMemo(field){
  let editing=false;
@@ -816,7 +838,12 @@ $('expandMemo').onclick=()=>{
  const editor=$('memoLarge');
  editor.value=state.memo;bindMemo(editor);editor.focus();
 };
-$('add').onclick=()=>{locate(today);addAt(today)};
+$('newDays').onchange=e=>{
+ const days=Number(e.target.value);
+ if(days===state.newDays)return;
+ record();state.newDays=days;controls();save();
+};
+$('add').onclick=()=>{locate(today);addAt(today,state.newDays)};
 $('undo').onclick=()=>historyStep(true);$('redo').onclick=()=>historyStep(false);
 $('show').onclick=()=>{state.show=!state.show;save();draw()};
 $('autoFill').onclick=()=>{
@@ -833,7 +860,7 @@ $('month').onclick=()=>{
 };
 $('guide').onclick=()=>panel('操作指南','<p>日期不重叠的任务可以共用一行，越靠上越紧急。</p>'+[
  ['注意事项','在页头直接写给自己的提醒，回车换行。点击右侧展开按钮可编辑长文。内容自动保存，所有日期共用。'],
- ['新建任务','双击空白格，或把「新建任务」拖进表格。单击按钮可在今天新建。'],
+ ['新建任务','在「新建任务」旁选 1、3 或 7 天，拖到起始日，或点击按钮从今天开始。双击空白格始终新建 1 天任务。'],
  ['记录进度','单击标题改名，按回车保存。直接在日期格里输入，回车换行。'],
  ['标记完成','每天有文字才显示圆圈、计入进度。勾完所有有内容的日期，任务自动完成。标题旁的方框可勾选整项。'],
  ['更改日期','拖动任务左右边缘调整时长，拖动标题栏平移。'],
@@ -998,12 +1025,12 @@ function preview(){
  if(!g.inside&&canInsert){
   showPush(g,null);
   g.insert=false;$('line').hidden=true;
-  ghost.className='';ghost.textContent=t?t.title:'＋ 新任务';
+  ghost.className='';ghost.textContent=t?t.title:'＋ 新任务 · '+g.length+' 天';
   positionGhost(cx+9,cy+9,138,42);return;
  }
  const dest=dayAt(between(cx,sr.left+rail,sr.right-1));
  const row=t?rows.children[view.findIndex(r=>r.includes(t))]:null,rect=row?.getBoundingClientRect();
- let a=t?.start??dest,b=t?end(t):dest,yy=rect?.top??cy-42,hh=rect?.height??88;
+ let a=t?.start??dest,b=t?end(t):dest+g.length-1,yy=rect?.top??cy-42,hh=rect?.height??88;
  if(canInsert){
   if(t){const delta=dest-g.day;a+=delta;b+=delta}
   const target=rowTarget(g,top);
@@ -1073,6 +1100,7 @@ document.addEventListener('pointerdown',e=>{
  if(!mode)return;
  const cx=e.clientX,cy=e.clientY;
  drag={mode,t,day:mode==='width'?+el.dataset.date:dayAt(cx),cx,cy,x:cx,y:cy,oy:row?cy-row.getBoundingClientRect().top:0,id:e.pointerId};
+ if(mode==='add')drag.length=state.newDays;
  if(mode==='width')Object.assign(drag,{w:width(drag.day),anchor:anchor(),widths:{...state.widths},before:JSON.stringify(state)});
 });
 document.addEventListener('pointermove',e=>{
@@ -1116,7 +1144,7 @@ document.addEventListener('pointerup',e=>{
  const {mode,t,index,a,b}=g;
  if(mode==='width'){record(g.before);save();return}
  if(g.blocked){toast(g.hiddenConflict?'下移会影响隐藏的任务，请先打开「显示已完成」':'日期重叠，请换个空档或拖到行间新建一行');return}
- if(mode==='add'){if(g.inside)addAt(a,index,g.insert,g);return}
+ if(mode==='add'){if(g.inside)addAt(a,g.length,index,g.insert,g);return}
  if(mode==='sort'){
   const old=view.findIndex(r=>r.includes(t));
   if(index!==old&&index!==old+1)change(()=>reorder(t,index),g);
