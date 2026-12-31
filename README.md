@@ -1,73 +1,69 @@
-# 日序 · 任务看板
+<p align="center">
+  <img src="docs/hero.png" width="100%" alt="日序 Rixu Board · 拖动安排日程，逐日记录进展">
+</p>
 
-Rixu Board 用日期表格安排跨天任务。支持独立的 Windows 桌面应用和单文件网页，两者共用同一份界面代码。
+<p align="center">
+  <strong>日序是一张可拖拽的任务表。</strong>横向看日期，纵向排优先级，每天的进展直接写进格子里。<br>
+  无需注册，离线可用，自动保存到本机。
+</p>
 
-[下载正式版](https://github.com/wubai43/rixu-board/releases/latest) · [Code signing policy](#code-signing-policy) · [MIT 许可证](LICENSE)
+<p align="center">
+  <a href="https://github.com/wubai43/rixu-board/releases/download/v1.0.0/Rixu-1.0.0-win-x64.exe"><img src="docs/windows.png" alt="下载 Windows 64 位桌面版 EXE" width="148"></a>&nbsp;&nbsp;
+  <a href="https://github.com/wubai43/rixu-board/releases/download/v1.0.0/Rixu-1.0.0.html"><img src="docs/offline.png" alt="下载离线网页版 HTML" width="148"></a>
+</p>
 
-![日序看板截图，展示示例任务](docs/preview.png)
+<p align="center">
+  <a href="https://github.com/wubai43/rixu-board/releases/latest">版本与校验值</a> ·
+  <a href="docs/guide.md">使用指南</a> ·
+  <a href="https://github.com/wubai43/rixu-board/issues">反馈与建议</a> ·
+  <a href="LICENSE">MIT 许可</a>
+</p>
 
-## 开始使用
+![日序的一周排期示例，展示海报设计、摊位地图和市集短片等任务的逐日安排](docs/preview.png)
 
-- **网页版**　下载并用浏览器打开 `index.html`，无需安装依赖。首次打开会显示示例任务。
-- **Windows 桌面版**　运行构建生成的 `日序看板.exe`。把程序放在有写入权限的文件夹内。需要 Windows x64 和 Microsoft Edge WebView2 运行时。
-- **迁移数据**　在原看板点左上角的保存状态，选择「导出备份」。打开新看板，选择「导入备份」并核对任务数。确认后会替换新看板中的任务及设置。
+## 试着排一个三天的任务
 
-## 使用方法
+双击周一的空白格，新建「海报」。把右边缘拖到周三，依次填入「选主视觉」「画初稿」「送印」。前两天做完后分别打勾，任务进度就会显示 **2 / 3**。空白日期不计入进度。
 
-在页头的「注意事项」中直接写下给自己的提醒，按回车换行。右上角的展开按钮可打开大文本框。所有日期共用同一份注意事项，它随看板自动保存，也包含在导出的备份里。
+![操作演示，用鼠标将海报任务从一天拉到三天，填写每日安排并完成其中两项](docs/demo.gif)
 
-双击空白格新建任务，或将「新建任务」按钮拖入表格。拖动任务两端改变日期范围，拖动左侧序号可移动整行。拖动标题栏时，可以选择以下位置松手。
+| 想做什么 | 在看板里这样操作 |
+| --- | --- |
+| 调整排期 | 拖标题整体平移，拖两端改变起止日期。缩短时如果会删掉记录，看板会先请你确认。 |
+| 把急事排到前面 | 拖到目标行中间，预览哪些任务会向下挪。拖到行间可以单独插入一行。 |
+| 让一屏放下更多任务 | 日期不冲突的任务可以共用一行。开启「自动向上补空」，有空位时任务会自动上移。 |
+| 记一条随时能看到的提醒 | 直接写在顶部「注意事项」里。切换日期后依然可见，长文可以展开编辑。 |
 
-- **空档**　和日期不冲突的任务并排放置。
-- **跨行占位**　拖到目标行中间时，整条任务覆盖的日期都会参与判断，即使鼠标指向空格也能挤下其他日期上的任务。出现「向下挤」后松手，冲突的任务会逐行下移，日期和记录保持不变。提示中的数字是将被挤下去的任务数。同一行内平移时，需将鼠标拖到其他任务上才会触发下移。
-- **行间或表头下沿**　出现「另起一行」后松手，插入独立的新行。
+拖动时按 <kbd>Esc</kbd> 取消。松手后想改回来，按 <kbd>Ctrl</kbd> + <kbd>Z</kbd> 即可撤销整次移动。
 
-按 Esc 取消拖动，按 Ctrl+Z 可撤销整次移动。移动预览和落位动画遵循系统的减少动态效果偏好。
+## 选择适合你的版本
 
-右上角的「自动向上补空」默认关闭。开启后立即整理现有任务，并在每次移动、缩短或删除后沿原日期填补上方空位。跨天任务整段移动，不会越过占用相同日期的任务。隐藏的已完成任务仍占位。关闭后保留当前排布，可以手动留空。开关状态随看板保存，首次开启后可按 Ctrl+Z 恢复原排布。
+| 版本 | 打开方式 | 数据存在哪里 |
+| --- | --- | --- |
+| **Windows x64** | 将 EXE 放在可写入的文件夹内，双击运行。需要 Microsoft Edge WebView2 运行时。 | 程序旁的 `日序数据` 文件夹，最多保留 60 份历史快照。 |
+| **离线网页版** | 下载 HTML 文件，用浏览器直接打开。 | 当前浏览器的本地存储。请用同一浏览器打开原文件。 |
 
-直接在日期格中填写记录。只有填了内容的日期才计入进度。右键任务可改色、复制和删除。按 Ctrl+Z 撤销，按 Ctrl+Y 重做。
+**换电脑或切换版本前，先导出备份。** 两个版本不会自动同步。点击左上角的保存状态，选择「导出备份」，再到新看板「导入备份」。导入会替换当前看板的任务、注意事项和设置。
 
-## 存储与备份
-
-桌面版在程序旁的 `日序数据` 文件夹中保存看板，自动维护上次保存的副本及最多 60 份历史快照。点击左上角的保存状态可恢复历史版本。换电脑时，请先关闭程序，再复制程序和整个数据文件夹，或使用导出和导入备份功能。
-
-网页版使用当前浏览器的本地存储。更换浏览器、移动网页文件或清除浏览数据前请先导出备份。桌面版和网页版不自动同步。Git 仓库忽略本地任务和 JSON 备份。
-
-## 构建桌面版
-
-在 Windows PowerShell 或 PowerShell 7 中进入仓库根目录，运行
-
-```powershell
-.\build.ps1
-```
-
-脚本从 NuGet 获取固定版本的 Microsoft.Web.WebView2，校验 SHA-256 后调用 .NET Framework 的 C# 编译器。结果位于 `dist\日序看板.exe`。WebView2 的授权和声明文件随程序嵌入，首次运行时写入数据目录。
-
-## 运行浏览器测试
-
-需要 Node.js 20 或更高版本和本机安装的 Google Chrome。
-
-```sh
-npm ci
-npm test
-```
-
-测试使用隔离的浏览器环境，覆盖跨天拖动、同一行排列、空白格计数、撤销和备份恢复。临时文件保存在 `test-results`。
-
-## Code signing policy
-
-**当前状态**　日序正在准备申请 SignPath Foundation 的开源签名服务。v1.0.0 的 Windows 程序未签名。正式版本的签名状态以各版本发布说明和文件的数字签名为准。
-
-获批后，使用此服务签名的版本将注明 “Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)”。
-
-- **作者、代码审查和签名审批**　[@wubai43](https://github.com/wubai43) 维护本项目，审查外部贡献并逐次批准正式签名请求。参与者须在 GitHub 和 SignPath 上开启多因素认证。
-- **构建与核验**　[GitHub Actions](https://github.com/wubai43/rixu-board/actions/workflows/windows.yml) 从 main 分支测试和构建。仅对本项目生成的 Windows EXE 请求签名。签名后校验发布者、产品名和版本，发布前再次核对提交和文件哈希。参见[签名配置](docs/signing.md)。
+Windows v1.0.0 尚未签名，系统可能提示发布者未知。可在[发布页](https://github.com/wubai43/rixu-board/releases/tag/v1.0.0)核对 SHA-256。
 
 ## 隐私与移除
 
-看板不会主动上传任务、注意事项或备份，也不集成统计或广告服务。导出文件由用户选择保存位置。Windows 版使用 [Microsoft Edge WebView2](https://privacy.microsoft.com/zh-cn/privacystatement) 运行网页，网页版使用你选择的浏览器。运行时、操作系统和浏览器自身的更新及诊断功能由各自的设置控制。
+日序不会主动上传任务、注意事项或备份，也没有广告或使用统计。浏览器、系统和 [Microsoft Edge WebView2](https://privacy.microsoft.com/zh-cn/privacystatement) 的更新与诊断由各自的设置控制。
 
-桌面版免安装。移除前可先导出备份，关闭程序后删除 EXE 即可。保留「日序数据」可以继续使用原记录。只有确定不再需要任务和历史备份时，才删除该目录。网页版可删除 HTML 文件，并按需在浏览器中清理对应的本地存储。
+移除前先导出需要保留的记录。桌面版关闭后可直接删除 EXE，保留「日序数据」即可保留任务和历史备份。网页版可删除 HTML 文件，并按需清理浏览器中对应的本地存储。
 
-项目自有代码采用 [MIT 许可证](LICENSE)。WebView2 SDK 组件保留微软原有许可和声明，桌面版随附这些文件。
+## 开发与反馈
+
+欢迎在 [Issues](https://github.com/wubai43/rixu-board/issues) 提交建议或报告问题。请注明使用的版本和复现步骤，截图时记得遮住个人记录。
+
+[本地构建](docs/guide.md#构建桌面版) · [浏览器测试](docs/guide.md#运行浏览器测试) · [自动构建记录](https://github.com/wubai43/rixu-board/actions/workflows/windows.yml)
+
+项目自有代码采用 [MIT 许可证](LICENSE)。桌面版随附 WebView2 SDK 组件的许可和声明。
+
+## Code signing policy
+
+当前发行版未使用 SignPath 签名。若后续版本获批并使用该服务，将在发布说明中注明 “Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)”。
+
+- **作者、代码审查和签名审批**　[@wubai43](https://github.com/wubai43) 维护项目，审查外部贡献并逐次批准正式签名请求。参与者须在 GitHub 和 SignPath 上开启多因素认证。
+- **构建与核验**　GitHub Actions 从 main 分支测试和构建。仅对日序的 Windows EXE 请求签名，签名后校验发布者、产品名和版本，发布前核对提交和文件哈希。详见[签名配置](docs/signing.md)。
